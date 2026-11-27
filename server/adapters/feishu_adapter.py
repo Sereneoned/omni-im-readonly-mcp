@@ -31,13 +31,18 @@ from core.models import (
     parse_period_or_range,
 )
 
-# Strictly read-only `lark-cli` (domain, subcommand) allowlist.
+# Strictly read-only `lark-cli` (domain, subcommand) allowlist (aligned with @larksuite/cli v1.0.100+).
 ALLOWED_LARK_CLI_COMMANDS: frozenset[tuple[str, str]] = frozenset({
     ("auth", "status"),
+    ("im", "+chat-list"),
     ("im", "+chat-search"),
+    ("im", "+chat-members-list"),
     ("im", "+chat-messages-list"),
     ("im", "+messages-search"),
     ("im", "+messages-mget"),
+    ("im", "+messages-resources-download"),
+    ("im", "+threads-messages-list"),
+    ("im", "+flag-list"),
     ("drive", "+search"),
     ("docs", "+fetch"),
     ("wiki", "+node-get"),
@@ -119,7 +124,8 @@ class FeishuAdapter(BaseIMAdapter):
         ).expanduser()
 
     def _cli_bin(self) -> str:
-        return find_executable(str(self.config.get("cli_path") or ""), ("lark-cli", "lark-cli.cmd", "lark-cli.exe"))
+        cands = ("lark-cli.cmd", "lark-cli.exe", "lark-cli") if os.name == "nt" else ("lark-cli",)
+        return find_executable(str(self.config.get("cli_path") or ""), cands)
 
     def _domain(self) -> str:
         return str(self.config.get("domain") or "https://open.feishu.cn").rstrip("/")
@@ -347,10 +353,18 @@ class FeishuAdapter(BaseIMAdapter):
 
         if backend == "cli":
             try:
-                args = ["--as", "user", "--page-size", str(min(limit, 50))]
                 if query:
-                    args.extend(["--query", query])
-                raw = self.run_lark_cli("im", "+chat-search", args)
+                    args = ["--query", query, "--as", "user", "--page-size", str(min(limit, 50))]
+                    raw = self.run_lark_cli("im", "+chat-search", args)
+                else:
+                    types_arg = "group" if groups_only else "p2p,group"
+                    args = ["--types", types_arg, "--as", "user", "--page-size", str(min(limit, 50))]
+                    try:
+                        raw = self.run_lark_cli("im", "+chat-list", args)
+                    except Exception:
+                        raw = {}
+                    if not raw:
+                        raw = self.run_lark_cli("im", "+chat-search", ["--as", "user", "--page-size", str(min(limit, 50))])
                 rows = raw.get("items") or raw.get("chats") or raw.get("data", {}).get("items", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
                 for c in rows:
                     cid = str(c.get("chat_id") or "")
@@ -562,9 +576,14 @@ class FeishuAdapter(BaseIMAdapter):
             items = data.get("items", []) if isinstance(data, dict) else []
             return {"platform": "feishu", "chat_id": cid, "member_count": len(items), "members": items}
         if self._active_backend() == "cli":
-            raw = self.run_lark_cli("api", "GET", [f"/open-apis/im/v1/chats/{cid}/members"])
-            items = raw.get("data", {}).get("items", []) if isinstance(raw, dict) else []
-            return {"platform": "feishu", "chat_id": cid, "member_count": len(items), "members": items}
+            try:
+                raw = self.run_lark_cli("im", "+chat-members-list", ["--chat-id", cid, "--as", "user"])
+                users = raw.get("users") or raw.get("items") or raw.get("data", {}).get("items", []) if isinstance(raw, dict) else []
+                return {"platform": "feishu", "chat_id": cid, "member_count": len(users), "members": users}
+            except Exception:
+                raw = self.run_lark_cli("api", "GET", [f"/open-apis/im/v1/chats/{cid}/members"])
+                items = raw.get("data", {}).get("items", []) if isinstance(raw, dict) else []
+                return {"platform": "feishu", "chat_id": cid, "member_count": len(items), "members": items}
         return super().get_group_members(chat)
 
     def allowed_file_roots(self) -> list[Path]:

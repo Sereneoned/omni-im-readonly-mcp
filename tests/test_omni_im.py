@@ -306,7 +306,7 @@ import json, sys
 args = sys.argv[1:]
 if args[:2] == ["auth", "status"]:
     print(json.dumps({"authenticated": True, "user": "me"}))
-elif args[:2] == ["im", "+chat-search"]:
+elif args[:2] in (["im", "+chat-list"], ["im", "+chat-search"]):
     print(json.dumps({"items": [{"chat_id": "oc_cli_1", "name": "CLI Chat", "chat_mode": "group"}]}))
 elif args[:2] == ["im", "+messages-search"]:
     print(json.dumps({"items": [{"message_id": "om_cli", "chat_id": "oc_cli_1", "msg_type": "text", "create_time": "1764000900000", "body": {"content": "{\\"text\\": \\"CLI budget hit\\"}"}}]}))
@@ -349,15 +349,15 @@ import json, sys
 args = sys.argv[1:]
 if args[:2] == ["auth", "status"]:
     print(json.dumps({"loggedIn": True, "user": "PersonalDT"}))
-elif args[:2] == ["chat", "list"]:
+elif args[:2] in (["chat", "+recent-conversations"], ["chat", "+chat-list"], ["chat", "list"]):
     print(json.dumps({"conversations": [{"openConversationId": "cid_dt_1", "title": "Personal Team", "unreadCount": 2, "lastActiveTime": 1764001000000}]}))
-elif args[:3] == ["chat", "message", "list"]:
+elif args[:2] == ["chat", "+chat-messages"] or args[:3] == ["chat", "message", "list"]:
     print(json.dumps({"messages": [{"msgId": "dt_m1", "senderNick": "Me", "content": "DingTalk budget ok", "createAt": 1764001000000}]}))
-elif args[:2] == ["chat", "search"]:
+elif args[:2] in (["chat", "+search-msg"], ["chat", "search"]):
     print(json.dumps({"messages": [{"msgId": "dt_m1", "openConversationId": "cid_dt_1", "senderNick": "Me", "content": "DingTalk budget ok", "createAt": 1764001000000}]}))
-elif args[:2] == ["doc", "list"]:
+elif args[:2] in (["doc", "+list"], ["doc", "list"]):
     print(json.dumps({"docs": [{"nodeId": "dn_1", "name": "DT Note"}]}))
-elif args[:2] == ["doc", "get"]:
+elif args[:2] in (["doc", "+fetch"], ["doc", "read"], ["doc", "get"]):
     print(json.dumps({"content": "DingTalk personal note body"}))
 elif args[:2] == ["todo", "list"]:
     print(json.dumps({"tasks": [{"id": "t1", "subject": "Finish release"}]}))

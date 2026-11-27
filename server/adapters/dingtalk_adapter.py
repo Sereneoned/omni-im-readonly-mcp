@@ -11,6 +11,7 @@ Three synergistic personal layers:
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import urllib.parse
 import urllib.request
@@ -27,18 +28,35 @@ from core.models import (
     parse_period_or_range,
 )
 
-# Strictly read-only `dws` command prefixes.
+# Strictly read-only `dws` command prefixes (aligned with dingtalk-workspace-cli v1.0.70+).
 ALLOWED_DWS_PREFIXES: tuple[tuple[str, ...], ...] = (
     ("auth", "status"),
+    ("chat", "+chat-list"),
+    ("chat", "+recent-conversations"),
+    ("chat", "+unread-chats"),
+    ("chat", "+my-groups"),
+    ("chat", "+chat-search"),
+    ("chat", "+chat-members-list"),
+    ("chat", "+chat-messages"),
+    ("chat", "+search-msg"),
+    ("chat", "+at-me"),
+    ("chat", "+flag-list"),
+    ("chat", "+messages-mget"),
+    ("chat", "+messages-resource-download"),
     ("chat", "message", "list-unread-conversations"),
     ("chat", "message", "list"),
     ("chat", "search"),
-    ("chat", "+search-msg"),
     ("chat", "list"),
     ("chat", "members"),
+    ("doc", "+list"),
+    ("doc", "+find-doc"),
+    ("doc", "+search"),
+    ("doc", "+fetch"),
+    ("doc", "+inspect"),
     ("doc", "list"),
     ("doc", "get"),
     ("doc", "read"),
+    ("doc", "info"),
     ("doc", "search"),
     ("todo", "list"),
     ("calendar", "list"),
@@ -61,7 +79,8 @@ class DingTalkAdapter(BaseIMAdapter):
         self._cache_dir.mkdir(parents=True, exist_ok=True)
 
     def _cli_bin(self) -> str:
-        return find_executable(str(self.config.get("cli_path") or ""), ("dws", "dws.exe", "dws.cmd"))
+        cands = ("dws.cmd", "dws.exe", "dws") if os.name == "nt" else ("dws",)
+        return find_executable(str(self.config.get("cli_path") or ""), cands)
 
     def _local_account_dirs(self) -> list[Path]:
         root = discover_dingtalk_data_dir(str(self.config.get("local_data_dir") or ""))
@@ -237,17 +256,23 @@ class DingTalkAdapter(BaseIMAdapter):
             return []
         q = query.strip().lower()
         sessions: list[dict[str, Any]] = []
-        sub = ["chat", "message", "list-unread-conversations"] if unread_only else ["chat", "list"]
-        try:
-            raw = self.run_dws(sub)
-        except Exception:
-            if not unread_only:
-                try:
-                    raw = self.run_dws(["chat", "message", "list-unread-conversations"])
-                except Exception:
-                    return []
-            else:
-                return []
+        raw: Any = None
+        if unread_only:
+            cmd_chain = [["chat", "+unread-chats"], ["chat", "message", "list-unread-conversations"]]
+        elif query:
+            cmd_chain = [["chat", "+chat-search"], ["chat", "+chat-list"], ["chat", "list"]]
+        else:
+            cmd_chain = [["chat", "+recent-conversations"], ["chat", "+chat-list"], ["chat", "list"], ["chat", "message", "list-unread-conversations"]]
+        for sub in cmd_chain:
+            try:
+                extra = ["--query", query] if sub == ["chat", "+chat-search"] and query else []
+                raw = self.run_dws(sub, extra)
+                if raw:
+                    break
+            except Exception:
+                continue
+        if raw is None:
+            return []
         rows = raw.get("conversations") or raw.get("items") or raw.get("chats") or [] if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
         for c in rows:
             cid = str(c.get("openConversationId") or c.get("conversationId") or c.get("chatId") or c.get("id") or "")
@@ -308,7 +333,12 @@ class DingTalkAdapter(BaseIMAdapter):
                 "hint": "Install DingTalk official `dws` CLI and run `dws auth login --device` to read chat messages.",
             }
         ts_start, ts_end = parse_period_or_range(period, start_time, end_time)
-        raw = self.run_dws(["chat", "message", "list"], ["--group", chat, "--limit", str(min(limit + offset, 100))])
+        try:
+            raw = self.run_dws(["chat", "+chat-messages"], ["--group", chat, "--limit", str(min(limit + offset, 100))])
+        except Exception:
+            raw = {}
+        if not raw:
+            raw = self.run_dws(["chat", "message", "list"], ["--group", chat, "--limit", str(min(limit + offset, 100))])
         rows = raw.get("messages") or raw.get("items") or [] if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
         msgs = []
         for rm in rows:
@@ -344,10 +374,12 @@ class DingTalkAdapter(BaseIMAdapter):
             return []
         ts_start, ts_end = parse_period_or_range(period, start_time, end_time)
         try:
-            raw = self.run_dws(["chat", "search"], ["--query", keyword])
+            raw = self.run_dws(["chat", "+search-msg"], ["--query", keyword])
         except Exception:
+            raw = {}
+        if not raw:
             try:
-                raw = self.run_dws(["chat", "+search-msg"], ["--query", keyword])
+                raw = self.run_dws(["chat", "search"], ["--query", keyword])
             except Exception:
                 return []
         rows = raw.get("messages") or raw.get("items") or [] if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
@@ -492,10 +524,20 @@ class DingTalkAdapter(BaseIMAdapter):
     def list_docs(self, *, query: str = "", limit: int = 20) -> list[dict[str, Any]]:
         if not self.enabled or self._active_backend() != "cli":
             return []
-        try:
-            args = ["--query", query] if query else []
-            raw = self.run_dws(["doc", "search" if query else "list"], args)
-        except Exception:
+        raw: Any = None
+        cmd_chain = (
+            [(["doc", "+find-doc"], ["--query", query]), (["doc", "+search"], ["--query", query]), (["doc", "search"], ["--query", query])]
+            if query
+            else [(["doc", "+list"], []), (["doc", "list"], [])]
+        )
+        for sub, extra in cmd_chain:
+            try:
+                raw = self.run_dws(sub, extra)
+                if raw:
+                    break
+            except Exception:
+                continue
+        if raw is None:
             return []
         rows = raw.get("docs") or raw.get("items") or raw.get("nodes") or [] if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
         out = []
@@ -519,10 +561,17 @@ class DingTalkAdapter(BaseIMAdapter):
     ) -> dict[str, Any]:
         if self._active_backend() != "cli":
             return {"platform": "dingtalk", "ok": False, "error": "DingTalk dws CLI not configured."}
-        try:
-            raw = self.run_dws(["doc", "get"], [doc_id_or_url])
-        except Exception:
-            raw = self.run_dws(["doc", "read"], [doc_id_or_url])
+        raw: Any = None
+        last_err: Exception | None = None
+        for sub in (["doc", "+fetch"], ["doc", "read"], ["doc", "get"]):
+            try:
+                raw = self.run_dws(sub, [doc_id_or_url])
+                if raw:
+                    break
+            except Exception as exc:
+                last_err = exc
+        if raw is None:
+            raise last_err or RuntimeError(f"Failed to read DingTalk doc: {doc_id_or_url}")
         text = (
             str(raw.get("content") or raw.get("markdown") or raw.get("raw_text") or json.dumps(raw, ensure_ascii=False))
             if isinstance(raw, dict)
