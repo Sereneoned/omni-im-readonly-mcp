@@ -341,7 +341,7 @@ class FeishuAdapter(BaseIMAdapter):
                 "sessions": online_ready,
                 "messages": online_ready,
                 "search": online_ready,
-                "group_members": backend == "openapi" and has_token,
+                "group_members": online_ready,
                 "files": online_ready or bool(local_dirs),
                 "images": online_ready or bool(local_dirs),
                 "voice_asr": online_ready or bool(local_dirs),
@@ -371,14 +371,23 @@ class FeishuAdapter(BaseIMAdapter):
                     raw = self.run_lark_cli("im", "+chat-search", args)
                 else:
                     types_arg = "group" if groups_only else "p2p,group"
-                    args = ["--types", types_arg, "--as", "user", "--page-size", str(min(limit, 50))]
+                    args = ["--types", types_arg, "--sort", "active_time", "--as", "user", "--page-size", str(min(limit, 50))]
                     try:
                         raw = self.run_lark_cli("im", "+chat-list", args)
                     except Exception:
                         raw = {}
                     if not raw:
                         raw = self.run_lark_cli("im", "+chat-search", ["--as", "user", "--page-size", str(min(limit, 50))])
-                rows = raw.get("items") or raw.get("chats") or raw.get("data", {}).get("items", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+                data_obj = raw.get("data", {}) if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else {}
+                rows = (
+                    raw.get("items")
+                    or raw.get("chats")
+                    or data_obj.get("chats")
+                    or data_obj.get("items")
+                    or []
+                    if isinstance(raw, dict)
+                    else (raw if isinstance(raw, list) else [])
+                )
                 for c in rows:
                     cid = str(c.get("chat_id") or "")
                     if not cid:
@@ -393,7 +402,12 @@ class FeishuAdapter(BaseIMAdapter):
                             chat_id=cid,
                             display_name=str(c.get("name") or c.get("description") or cid),
                             is_group=is_grp,
-                            extra={"chat_mode": mode, "owner_id": c.get("owner_id", "")},
+                            extra={
+                                "chat_mode": mode,
+                                "external": bool(c.get("external")),
+                                "owner_id": c.get("owner_id", ""),
+                                "chat_app_link": c.get("chat_app_link", ""),
+                            },
                         )
                     )
             except Exception:
@@ -440,9 +454,14 @@ class FeishuAdapter(BaseIMAdapter):
         mtype = str(m.get("msg_type") or "text")
         sender = m.get("sender") if isinstance(m.get("sender"), dict) else {}
         sid = str(sender.get("id") or m.get("sender_id") or "")
-        sname = str(sender.get("name") or m.get("sender_name") or sid)
+        i18n = sender.get("sender_i18n_names") if isinstance(sender.get("sender_i18n_names"), dict) else {}
+        sname = str(sender.get("name") or i18n.get("zh_cn") or m.get("sender_name") or sid)
         content = _extract_feishu_msg_text(mtype, m.get("body") or m.get("content") or "")
         extra: dict[str, Any] = {}
+        if m.get("chat_name"):
+            extra["chat_name"] = str(m["chat_name"])
+        if m.get("message_app_link"):
+            extra["message_app_link"] = str(m["message_app_link"])
         if m.get("resources"):
             extra["resources"] = m["resources"]
         if m.get("parent_id"):
@@ -479,11 +498,20 @@ class FeishuAdapter(BaseIMAdapter):
         raw_items: list[dict[str, Any]] = []
 
         if backend == "cli":
-            args = ["--chat-id", cid, "--as", "user", "--page-size", str(min(limit + offset, 50))]
+            args = ["--chat-id", cid, "--as", "user", "--page-size", str(min(limit + offset, 50)), "--no-reactions"]
             if include_media and transcribe_voice:
                 args.append("--download-resources")
             raw = self.run_lark_cli("im", "+chat-messages-list", args)
-            raw_items = raw.get("items") or raw.get("messages") or raw.get("data", {}).get("items", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+            data_obj = raw.get("data", {}) if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else {}
+            raw_items = (
+                raw.get("items")
+                or raw.get("messages")
+                or data_obj.get("messages")
+                or data_obj.get("items")
+                or []
+                if isinstance(raw, dict)
+                else (raw if isinstance(raw, list) else [])
+            )
         elif backend == "openapi":
             params: dict[str, Any] = {
                 "container_id_type": "chat",
@@ -542,17 +570,23 @@ class FeishuAdapter(BaseIMAdapter):
 
         if backend == "cli":
             try:
-                raw = self.run_lark_cli(
-                    "im",
-                    "+messages-search",
-                    ["--query", keyword, "--as", "user", "--page-size", str(min(limit, 50))],
+                args = ["--query", keyword, "--as", "user", "--page-size", str(min(limit, 50)), "--no-reactions"]
+                if chat:
+                    args.extend(["--chat-id", self._resolve_chat_id(chat)])
+                raw = self.run_lark_cli("im", "+messages-search", args)
+                data_obj = raw.get("data", {}) if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else {}
+                rows = (
+                    raw.get("items")
+                    or raw.get("messages")
+                    or data_obj.get("messages")
+                    or data_obj.get("items")
+                    or []
+                    if isinstance(raw, dict)
+                    else (raw if isinstance(raw, list) else [])
                 )
-                rows = raw.get("items") or raw.get("messages") or raw.get("data", {}).get("items", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
                 out = []
                 for rm in rows:
                     nm = self._normalize_feishu_msg(str(rm.get("chat_id") or chat), rm)
-                    if chat and self._resolve_chat_id(chat) != nm["chat_id"]:
-                        continue
                     if ts_start and nm["timestamp"] and nm["timestamp"] < ts_start:
                         continue
                     if ts_end and nm["timestamp"] and nm["timestamp"] > ts_end:
@@ -724,19 +758,35 @@ class FeishuAdapter(BaseIMAdapter):
         docs: list[dict[str, Any]] = []
         if backend == "cli":
             try:
-                args = ["--as", "user", "--page-size", str(min(limit, 50))]
-                if query:
-                    args.extend(["--query", query])
+                # drive +search is user-only (no --as flag) and caps page-size at 20
+                args = ["--page-size", str(min(limit, 20)), "--sort", "edit_time"]
+                if query.strip():
+                    args.extend(["--query", query.strip()[:30]])
                 raw = self.run_lark_cli("drive", "+search", args)
-                rows = raw.get("items") or raw.get("files") or raw.get("data", {}).get("files", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+                data_obj = raw.get("data", {}) if isinstance(raw, dict) and isinstance(raw.get("data"), dict) else {}
+                rows = (
+                    data_obj.get("results")
+                    or data_obj.get("files")
+                    or data_obj.get("items")
+                    or raw.get("results")
+                    or raw.get("items")
+                    or raw.get("files")
+                    or []
+                    if isinstance(raw, dict)
+                    else (raw if isinstance(raw, list) else [])
+                )
                 for f in rows:
+                    meta = f.get("result_meta") if isinstance(f.get("result_meta"), dict) else f
+                    raw_title = str(f.get("title_highlighted") or f.get("name") or f.get("title") or "")
+                    clean_title = re.sub(r"</?h>", "", raw_title)
                     docs.append({
                         "platform": "feishu",
-                        "doc_id": str(f.get("token") or f.get("docs_token") or f.get("document_id") or ""),
-                        "doc_type": str(f.get("type") or f.get("docs_type") or "docx"),
-                        "title": str(f.get("name") or f.get("title") or ""),
-                        "url": str(f.get("url") or ""),
-                        "updated_time": format_ts(f.get("modified_time") or f.get("edit_time") or 0),
+                        "doc_id": str(meta.get("token") or meta.get("docs_token") or meta.get("document_id") or ""),
+                        "doc_type": str(meta.get("doc_types") or meta.get("type") or f.get("entity_type") or "docx"),
+                        "title": clean_title,
+                        "url": str(meta.get("url") or ""),
+                        "owner": str(meta.get("owner_name") or ""),
+                        "updated_time": str(meta.get("update_time_iso") or format_ts(meta.get("update_time") or meta.get("modified_time") or 0)),
                     })
             except Exception:
                 pass
@@ -776,10 +826,18 @@ class FeishuAdapter(BaseIMAdapter):
         text = ""
         title = doc_id
         if backend == "cli":
-            raw = self.run_lark_cli("docs", "+fetch", ["--doc", doc_id_or_url, "--as", "user"])
+            raw = self.run_lark_cli("docs", "+fetch", ["--doc", doc_id_or_url, "--as", "user", "--doc-format", "markdown"])
             if isinstance(raw, dict):
-                title = str(raw.get("title") or title)
-                text = str(raw.get("markdown") or raw.get("content") or raw.get("raw_text") or json.dumps(raw, ensure_ascii=False))
+                inner = raw.get("data") if isinstance(raw.get("data"), dict) else raw
+                title = str(inner.get("title") or raw.get("title") or title)
+                text = str(
+                    inner.get("markdown")
+                    or inner.get("content")
+                    or raw.get("markdown")
+                    or raw.get("content")
+                    or raw.get("raw_text")
+                    or json.dumps(inner, ensure_ascii=False)
+                )
             else:
                 text = str(raw)
         elif backend == "openapi":
