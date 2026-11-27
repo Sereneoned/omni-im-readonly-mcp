@@ -146,6 +146,39 @@ def find_executable(configured: str, candidates: tuple[str, ...]) -> str:
         found = shutil.which(name)
         if found:
             return found
+
+    # Fallback scan for common user-level npm / CLI bin folders not always present in GUI MCP PATH
+    extra_dirs: list[Path] = []
+    if os.name == "nt":
+        appdata = os.environ.get("APPDATA", "")
+        localappdata = os.environ.get("LOCALAPPDATA", "")
+        if appdata:
+            extra_dirs.append(Path(appdata) / "npm")
+        if localappdata:
+            progs = Path(localappdata) / "Programs"
+            if progs.is_dir():
+                for child in progs.iterdir():
+                    if child.is_dir():
+                        extra_dirs.append(child)
+                        for sub in child.glob("node-*"):
+                            if sub.is_dir():
+                                extra_dirs.append(sub)
+        extra_dirs.append(Path.home() / ".local" / "bin")
+    else:
+        extra_dirs.extend([
+            Path.home() / ".local" / "bin",
+            Path.home() / ".npm-global" / "bin",
+            Path("/usr/local/bin"),
+            Path("/opt/homebrew/bin"),
+        ])
+
+    for d in extra_dirs:
+        if not d.is_dir():
+            continue
+        for name in candidates:
+            cand = d / name
+            if cand.is_file():
+                return str(cand)
     return ""
 
 

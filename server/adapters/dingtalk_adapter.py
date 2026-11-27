@@ -131,6 +131,11 @@ class DingTalkAdapter(BaseIMAdapter):
         cmd = [cli, *prefix, *args_list]
         if "--format" not in cmd and "-f" not in cmd:
             cmd.extend(["--format", "json"])
+        env = dict(os.environ)
+        cli_dir = str(Path(cli).resolve().parent)
+        if cli_dir not in env.get("PATH", ""):
+            env["PATH"] = cli_dir + os.pathsep + env.get("PATH", "")
+
         proc = subprocess.run(
             cmd,
             capture_output=True,
@@ -138,6 +143,7 @@ class DingTalkAdapter(BaseIMAdapter):
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            env=env,
             check=False,
         )
         stdout = (proc.stdout or "").strip()
@@ -208,7 +214,14 @@ class DingTalkAdapter(BaseIMAdapter):
         pic_dirs = [str(p) for p in self._local_media_dirs("pic")]
         audio_dirs = [str(p) for p in self._local_media_dirs("audio")]
         backend = self._active_backend()
-        cli_ok = backend == "cli" and isinstance(cli_auth, dict) and "error" not in cli_auth
+        cli_ok = False
+        if backend == "cli" and isinstance(cli_auth, dict) and "error" not in cli_auth:
+            if "authenticated" in cli_auth:
+                cli_ok = bool(cli_auth.get("authenticated"))
+            elif "loggedIn" in cli_auth:
+                cli_ok = bool(cli_auth.get("loggedIn"))
+            else:
+                cli_ok = True
         online_ready = cli_ok or (backend == "openapi" and has_token)
         ready = online_ready or bool(file_dirs or pic_dirs or audio_dirs)
 

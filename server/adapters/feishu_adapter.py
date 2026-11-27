@@ -160,6 +160,11 @@ class FeishuAdapter(BaseIMAdapter):
         if key[0] != "auth" and "--format" not in cmd and "--json" not in cmd:
             cmd.extend(["--format", "json"])
 
+        env = dict(os.environ)
+        cli_dir = str(Path(cli).resolve().parent)
+        if cli_dir not in env.get("PATH", ""):
+            env["PATH"] = cli_dir + os.pathsep + env.get("PATH", "")
+
         proc = subprocess.run(
             cmd,
             capture_output=True,
@@ -167,6 +172,7 @@ class FeishuAdapter(BaseIMAdapter):
             encoding="utf-8",
             errors="replace",
             timeout=timeout,
+            env=env,
             check=False,
         )
         stdout = (proc.stdout or "").strip()
@@ -301,9 +307,16 @@ class FeishuAdapter(BaseIMAdapter):
         has_token = bool(self._get_user_access_token())
         local_dirs = [str(p) for p in discover_feishu_download_dirs(self.config.get("local_download_dirs"))]
         backend = self._active_backend()
-        online_ready = (backend == "cli" and isinstance(cli_auth, dict) and "error" not in cli_auth) or (
-            backend == "openapi" and has_token
-        )
+        cli_user_ok = False
+        if backend == "cli" and isinstance(cli_auth, dict) and "error" not in cli_auth:
+            idents = cli_auth.get("identities")
+            if isinstance(idents, dict) and isinstance(idents.get("user"), dict):
+                cli_user_ok = bool(idents["user"].get("available"))
+            elif "authenticated" in cli_auth:
+                cli_user_ok = bool(cli_auth.get("authenticated"))
+            else:
+                cli_user_ok = True
+        online_ready = cli_user_ok or (backend == "openapi" and has_token)
         ready = online_ready or bool(local_dirs)
 
         hint = ""
