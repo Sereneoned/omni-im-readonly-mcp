@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from adapters.base import BaseIMAdapter
-from core.models import format_ts, normalize_message, normalize_session
+from core.models import format_ts, normalize_message, normalize_session, normalize_timestamp
 
 _WECHAT_CORE_DIR = Path(__file__).resolve().parent / "wechat_core"
 if str(_WECHAT_CORE_DIR) not in sys.path:
@@ -304,8 +304,9 @@ class WeChatAdapter(BaseIMAdapter):
         for f in items:
             row = dict(f)
             row["platform"] = "wechat"
-            if "mtime" in row and "modified_time" not in row:
-                row["modified_time"] = format_ts(row["mtime"])
+            ts = normalize_timestamp(row.get("mtime") or row.get("modified_time") or row.get("modified") or 0)
+            row["mtime"] = ts
+            row["modified_time"] = row.get("modified_time") or row.get("modified") or format_ts(ts)
             out.append(row)
         return out
 
