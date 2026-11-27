@@ -2,7 +2,11 @@
 
 简体中文 | [English](./README.md)
 
+![Omni IM Readonly MCP 封面](./docs/cover.jpg)
+
 继 [`wechat-readonly-mcp`](https://github.com/Sereneoned/wechat-readonly-mcp) 之后全新升级的**三合一中文 IM & 云文档只读 MCP Server 与 Antigravity 插件**：将 **微信 4.x + QQ (NTQQ) + 飞书** 统一收口为 **14 个严格只读 MCP 工具**，**100% 面向个人账号、无需公司/学校 IT 管理员审批**，共享 **PDF / Word / Excel / PPT / ZIP / 代码全文解析**、**图片解析与微信 V2/WXGF 解密**、**离线 SenseVoiceSmall 语音转文字**以及 **飞书云文档 / Wiki 纯 Markdown 读取**。
+
+![三合一架构图](./docs/architecture.jpg)
 
 ---
 

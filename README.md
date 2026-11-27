@@ -2,7 +2,11 @@
 
 [简体中文](./README.zh-CN.md) | English
 
+![Omni IM Readonly MCP Cover](./docs/cover.jpg)
+
 A **100% personal-account, strictly read-only 3-in-1 MCP Server & Antigravity Plugin** unifying **WeChat 4.x + QQ (NTQQ) + Feishu (飞书)** behind **14 clean MCP tools**, with shared **PDF / DOCX / XLSX / PPTX / ZIP / code parsing**, **image resolution & WeChat V2/WXGF decoding**, **offline SenseVoiceSmall voice transcription**, and **Feishu Cloud Docs / Wiki Markdown reading**.
+
+![3-in-1 Architecture](./docs/architecture.jpg)
 
 Zero company IT administrator approval required. Evolved directly from [`wechat-readonly-mcp`](https://github.com/Sereneoned/wechat-readonly-mcp).
 
