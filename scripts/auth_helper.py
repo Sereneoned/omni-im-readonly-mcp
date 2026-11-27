@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """Personal-edition setup & strictly read-only OAuth helper for Omni IM Readonly MCP.
 
-No company/enterprise organization admin required:
-  - status   : Inspect live readiness of WeChat, QQ, Feishu, and DingTalk
-  - qq       : Configure optional local NapCatQQ OneBot 11 URL/token or offline archive directory
-  - feishu   : Interactive browser OAuth (read-only user scopes only) or lark-cli verification
-  - dingtalk : Verify official dws CLI login or save personal read-only token/download folders
+100% personal accounts — zero company/enterprise organization admin required:
+  - status : Inspect live readiness of WeChat 4.x, QQ (NTQQ), and Feishu
+  - qq     : Configure optional local NapCatQQ OneBot 11 URL/token or offline archive directory
+  - feishu : Interactive browser OAuth (read-only user scopes only) or lark-cli verification
 """
 
 from __future__ import annotations
@@ -186,28 +185,12 @@ def cmd_feishu(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_dingtalk(args: argparse.Namespace) -> int:
-    cfg = load_config()
-    if args.user_token:
-        cfg["dingtalk"]["user_access_token"] = args.user_token.strip()
-    if args.download_dir:
-        dirs = list(cfg["dingtalk"].get("local_download_dirs") or [])
-        if args.download_dir not in dirs:
-            dirs.append(args.download_dir)
-        cfg["dingtalk"]["local_download_dirs"] = dirs
-    path = save_config(cfg)
-    print(f"Saved DingTalk personal config to {path}")
-    srv = OmniIMMCPServer(config=cfg)
-    print(json.dumps(srv.adapters["dingtalk"].status(refresh=True), ensure_ascii=False, indent=2))
-    return 0
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description="Personal setup & read-only OAuth helper for Omni IM Readonly MCP")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_st = sub.add_parser("status", help="Inspect live status of all 4 platforms")
-    p_st.add_argument("--platform", default="all", choices=["all", "wechat", "qq", "feishu", "dingtalk"])
+    p_st = sub.add_parser("status", help="Inspect live status of WeChat, QQ, and Feishu")
+    p_st.add_argument("--platform", default="all", choices=["all", "wechat", "qq", "feishu"])
     p_st.add_argument("--refresh", action="store_true")
     p_st.set_defaults(func=cmd_status)
 
@@ -226,11 +209,6 @@ def main() -> int:
     p_fs.add_argument("--oauth", action="store_true", help="Run localhost OAuth callback flow (read-only scopes)")
     p_fs.add_argument("--port", type=int, default=3000)
     p_fs.set_defaults(func=cmd_feishu)
-
-    p_dt = sub.add_parser("dingtalk", help="Configure personal DingTalk (dws CLI / token / download dir)")
-    p_dt.add_argument("--user-token", default="")
-    p_dt.add_argument("--download-dir", default="")
-    p_dt.set_defaults(func=cmd_dingtalk)
 
     args = parser.parse_args()
     return int(args.func(args))

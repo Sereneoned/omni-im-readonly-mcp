@@ -1,7 +1,7 @@
 {
   "name": "omni-im-readonly",
-  "displayName": "Omni IM Readonly (4-in-1)",
-  "description": "Personal-first, strictly read-only 4-in-1 Chinese IM & Docs MCP server unifying WeChat 4.x, QQ (NTQQ), Feishu (飞书), and DingTalk (钉钉) with cross-platform search, PDF/Office/ZIP parsing, image decoding, and offline SenseVoiceSmall voice transcription.",
+  "displayName": "Omni IM Readonly (3-in-1)",
+  "description": "Personal-first, strictly read-only 3-in-1 Chinese IM & Docs MCP server unifying WeChat 4.x, QQ (NTQQ), and Feishu (飞书) — zero company admin required — with cross-platform search, PDF/Office/ZIP parsing, image decoding, offline SenseVoiceSmall voice transcription, and Feishu Cloud Docs/Wiki.",
   "version": "1.0.0",
   "author": {
     "name": "Sereneoned",
@@ -11,9 +11,9 @@
   "repository": "https://github.com/Sereneoned/omni-im-readonly-mcp",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "检查微信、QQ、飞书、钉钉四个平台当前的连接和本地媒体状态",
-    "跨平台搜索我最近一周在微信、QQ、飞书、钉钉里关于项目进度的所有讨论",
-    "列出我微信和 QQ 最近收到的 PDF / Word / Excel 文件并帮我总结最新一份",
-    "把我 QQ 或微信里最近收到的语音消息离线转成文字"
+    "检查微信、QQ、飞书三个平台当前的连接和本地媒体状态",
+    "跨平台搜索我最近在微信、QQ、飞书里关于项目进度的所有讨论",
+    "列出我微信和 QQ 最近收到的 PDF / Word / Excel 文件并总结最新一份",
+    "列出我飞书最近更新的云文档和 Wiki 并读取其中一份正文"
   ]
 }

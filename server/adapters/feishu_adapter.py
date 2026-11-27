@@ -829,15 +829,23 @@ class FeishuAdapter(BaseIMAdapter):
             raw = self.run_lark_cli("docs", "+fetch", ["--doc", doc_id_or_url, "--as", "user", "--doc-format", "markdown"])
             if isinstance(raw, dict):
                 inner = raw.get("data") if isinstance(raw.get("data"), dict) else raw
-                title = str(inner.get("title") or raw.get("title") or title)
+                doc_obj = inner.get("document") if isinstance(inner.get("document"), dict) else inner
+                title = str(doc_obj.get("title") or inner.get("title") or raw.get("title") or title)
                 text = str(
-                    inner.get("markdown")
+                    doc_obj.get("markdown")
+                    or doc_obj.get("content")
+                    or inner.get("markdown")
                     or inner.get("content")
                     or raw.get("markdown")
                     or raw.get("content")
                     or raw.get("raw_text")
                     or json.dumps(inner, ensure_ascii=False)
                 )
+                m_title = re.match(r"^\s*<title>([^<]+)</title>\s*", text)
+                if m_title:
+                    if title == doc_id or not title:
+                        title = m_title.group(1).strip()
+                    text = text[m_title.end() :].lstrip()
             else:
                 text = str(raw)
         elif backend == "openapi":

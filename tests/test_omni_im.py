@@ -23,11 +23,10 @@ if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
 from adapters.base import ReadOnlyViolationError  # noqa: E402
-from adapters.dingtalk_adapter import DingTalkAdapter  # noqa: E402
 from adapters.feishu_adapter import FeishuAdapter  # noqa: E402
 from adapters.qq_adapter import QQAdapter  # noqa: E402
 from core.file_reader import read_local_file  # noqa: E402
-from core.models import parse_period_or_range  # noqa: E402
+from core.models import PLATFORMS, parse_period_or_range  # noqa: E402
 from core.voice_engine import UnifiedVoiceTranscriber  # noqa: E402
 from mcp_server import OmniIMMCPServer, _tool_definitions  # noqa: E402
 
@@ -149,6 +148,7 @@ class _FeishuOpenAPIMockHandler(http.server.BaseHTTPRequestHandler):
 
 class TestOmniIMReadonly(unittest.TestCase):
     def test_mcp_schema_is_strictly_readonly(self) -> None:
+        self.assertEqual(PLATFORMS, ("wechat", "qq", "feishu"))
         tools = _tool_definitions()
         self.assertEqual(len(tools), 14)
         forbidden = ("send", "delete", "write", "create", "update", "reply", "remove", "post")
@@ -178,12 +178,6 @@ class TestOmniIMReadonly(unittest.TestCase):
                 fs.run_lark_cli("api", "POST", ["/open-apis/im/v1/messages"])
             with self.assertRaises(ReadOnlyViolationError):
                 fs.run_lark_cli("docs", "+create", ["--title", "nope"])
-
-            dt = DingTalkAdapter({"enabled": True}, state, voice)
-            with self.assertRaises(ReadOnlyViolationError):
-                dt.run_dws(["chat", "send-by-bot"], ["--text", "nope"])
-            with self.assertRaises(ReadOnlyViolationError):
-                dt.run_dws(["doc", "create"], ["--title", "nope"])
 
     def test_qq_onebot_local_files_and_archive(self) -> None:
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _OneBotMockHandler)
@@ -311,7 +305,7 @@ elif args[:2] in (["im", "+chat-list"], ["im", "+chat-search"]):
 elif args[:2] == ["im", "+messages-search"]:
     print(json.dumps({"items": [{"message_id": "om_cli", "chat_id": "oc_cli_1", "msg_type": "text", "create_time": "1764000900000", "body": {"content": "{\\"text\\": \\"CLI budget hit\\"}"}}]}))
 elif args[:2] == ["docs", "+fetch"]:
-    print(json.dumps({"title": "CLI Doc", "markdown": "# From lark-cli"}))
+    print(json.dumps({"ok": True, "data": {"document": {"content": "<title>CLI Doc</title>\\n\\n# From lark-cli"}}}))
 """,
                 )
                 fs_cli = FeishuAdapter(
@@ -322,61 +316,12 @@ elif args[:2] == ["docs", "+fetch"]:
                 self.assertTrue(fs_cli.status()["ready"])
                 self.assertEqual(fs_cli.list_sessions()[0]["chat_id"], "oc_cli_1")
                 self.assertIn("CLI budget hit", fs_cli.search_messages("budget")[0]["content"])
-                self.assertIn("From lark-cli", fs_cli.read_doc("dox1")["text"])
+                doc_out = fs_cli.read_doc("dox1")
+                self.assertEqual(doc_out["title"], "CLI Doc")
+                self.assertTrue(doc_out["text"].startswith("# From lark-cli"))
         finally:
             httpd.shutdown()
             httpd.server_close()
-
-    def test_dingtalk_mock_cli_and_local_cache(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            state = root / "state"
-            voice = UnifiedVoiceTranscriber(state)
-
-            dt_data = root / "DingTalk"
-            sync_dir = dt_data / "abc123_v3" / "DingpanSync"
-            img_dir = dt_data / "abc123_v3" / "ImageFiles"
-            sync_dir.mkdir(parents=True)
-            img_dir.mkdir(parents=True)
-            (sync_dir / "report.md").write_text("# DingTalk Weekly Report", encoding="utf-8")
-            (img_dir / "board.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 16)
-
-            dws_path = _make_mock_cli(
-                root,
-                "mock_dws",
-                """
-import json, sys
-args = sys.argv[1:]
-if args[:2] == ["auth", "status"]:
-    print(json.dumps({"loggedIn": True, "user": "PersonalDT"}))
-elif args[:2] in (["chat", "+recent-conversations"], ["chat", "+chat-list"], ["chat", "list"]):
-    print(json.dumps({"conversations": [{"openConversationId": "cid_dt_1", "title": "Personal Team", "unreadCount": 2, "lastActiveTime": 1764001000000}]}))
-elif args[:2] == ["chat", "+chat-messages"] or args[:3] == ["chat", "message", "list"]:
-    print(json.dumps({"messages": [{"msgId": "dt_m1", "senderNick": "Me", "content": "DingTalk budget ok", "createAt": 1764001000000}]}))
-elif args[:2] in (["chat", "+search-msg"], ["chat", "search"]):
-    print(json.dumps({"messages": [{"msgId": "dt_m1", "openConversationId": "cid_dt_1", "senderNick": "Me", "content": "DingTalk budget ok", "createAt": 1764001000000}]}))
-elif args[:2] in (["doc", "+list"], ["doc", "list"]):
-    print(json.dumps({"docs": [{"nodeId": "dn_1", "name": "DT Note"}]}))
-elif args[:2] in (["doc", "+fetch"], ["doc", "read"], ["doc", "get"]):
-    print(json.dumps({"content": "DingTalk personal note body"}))
-elif args[:2] == ["todo", "list"]:
-    print(json.dumps({"tasks": [{"id": "t1", "subject": "Finish release"}]}))
-""",
-            )
-            dt = DingTalkAdapter(
-                {"enabled": True, "backend": "cli", "cli_path": dws_path, "local_data_dir": str(dt_data)},
-                state,
-                voice,
-            )
-            self.assertTrue(dt.status()["ready"])
-            self.assertEqual(dt.list_sessions()[0]["chat_id"], "cid_dt_1")
-            self.assertIn("DingTalk budget ok", dt.get_messages("cid_dt_1")["messages"][0]["content"])
-            self.assertIn("DingTalk budget ok", dt.search_messages("budget")[0]["content"])
-            self.assertEqual(dt.list_docs()[0]["doc_id"], "dn_1")
-            self.assertIn("personal note body", dt.read_doc("dn_1")["text"])
-            self.assertEqual(dt.platform_extra("todos")["result"]["tasks"][0]["id"], "t1")
-            self.assertEqual(dt.list_files()[0]["name"], "report.md")
-            self.assertEqual(dt.get_images()["images"][0]["name"], "board.jpg")
 
     def test_cross_platform_orchestration_path_guard_and_wav_decode(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -397,7 +342,6 @@ elif args[:2] == ["todo", "list"]:
                 "wechat": {"enabled": False},
                 "qq": {"enabled": True, "onebot_url": "http://127.0.0.1:9", "tencent_files_dir": str(tencent)},
                 "feishu": {"enabled": False},
-                "dingtalk": {"enabled": False},
             }
             srv = OmniIMMCPServer(data_dir=state, config=cfg)
 

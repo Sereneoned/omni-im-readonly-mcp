@@ -13,7 +13,7 @@ python-pptx>=0.6.23
 av>=12.0.0
 pillow>=10.0.0
 
-# Unified offline voice transcription (WeChat & QQ SILK v3 + Feishu/DingTalk audio -> SenseVoiceSmall)
+# Unified offline voice transcription (WeChat & QQ SILK v3 + Feishu audio -> SenseVoiceSmall)
 silk-python>=0.2.9
 sherpa-onnx>=1.10.0
 numpy>=1.26.0

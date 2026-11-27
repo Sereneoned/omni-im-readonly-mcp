@@ -36,17 +36,6 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "token_file": "",
         "local_download_dirs": [],
     },
-    "dingtalk": {
-        "enabled": True,
-        "backend": "auto",  # auto | cli | openapi | local
-        "cli_path": "",
-        "cli_profile": "",
-        "client_id": "",
-        "client_secret": "",
-        "user_access_token": "",
-        "local_data_dir": "",
-        "local_download_dirs": [],
-    },
 }
 
 
@@ -105,13 +94,6 @@ def load_config(state_dir: Path | None = None) -> dict[str, Any]:
         (("feishu", "app_id"), "OMNI_FEISHU_APP_ID"),
         (("feishu", "app_secret"), "OMNI_FEISHU_APP_SECRET"),
         (("feishu", "user_access_token"), "OMNI_FEISHU_USER_TOKEN"),
-        (("dingtalk", "backend"), "OMNI_DINGTALK_BACKEND"),
-        (("dingtalk", "cli_path"), "OMNI_DINGTALK_CLI"),
-        (("dingtalk", "cli_profile"), "OMNI_DINGTALK_PROFILE"),
-        (("dingtalk", "client_id"), "OMNI_DINGTALK_CLIENT_ID"),
-        (("dingtalk", "client_secret"), "OMNI_DINGTALK_CLIENT_SECRET"),
-        (("dingtalk", "user_access_token"), "OMNI_DINGTALK_USER_TOKEN"),
-        (("dingtalk", "local_data_dir"), "OMNI_DINGTALK_DATA_DIR"),
     ]
     for (section, key), env_name in env_map:
         val = os.environ.get(env_name, "").strip()
@@ -192,23 +174,6 @@ def discover_tencent_files_dir(configured: str = "") -> Path | None:
         home / "Documents" / "Tencent Files",
         home / "OneDrive" / "Documents" / "Tencent Files",
     ]
-    for c in candidates:
-        if c.is_dir():
-            return c
-    return None
-
-
-def discover_dingtalk_data_dir(configured: str = "") -> Path | None:
-    if configured:
-        p = Path(configured).expanduser()
-        if p.is_dir():
-            return p
-    appdata = os.environ.get("APPDATA", "")
-    candidates: list[Path] = []
-    if appdata:
-        candidates.append(Path(appdata) / "DingTalk")
-    candidates.append(Path.home() / "AppData" / "Roaming" / "DingTalk")
-    candidates.append(Path.home() / "Library" / "Application Support" / "DingTalk")
     for c in candidates:
         if c.is_dir():
             return c
