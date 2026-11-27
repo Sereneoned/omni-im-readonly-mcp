@@ -75,16 +75,20 @@ def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any
 
 
 def load_config(state_dir: Path | None = None) -> dict[str, Any]:
-    """Load personal config merged with defaults and environment overrides."""
+    """Load personal config merged with defaults, global fallback, and environment overrides."""
     cfg = copy.deepcopy(DEFAULT_CONFIG)
-    cfg_path = default_config_path(state_dir)
-    if cfg_path.is_file():
-        try:
-            loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, dict):
-                cfg = _deep_merge(cfg, loaded)
-        except Exception:
-            pass
+    candidates: list[Path] = [default_state_dir() / "config.json"]
+    primary_path = default_config_path(state_dir)
+    if primary_path not in candidates:
+        candidates.append(primary_path)
+    for cfg_path in candidates:
+        if cfg_path.is_file():
+            try:
+                loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    cfg = _deep_merge(cfg, loaded)
+            except Exception:
+                pass
 
     # Environment variable overrides (convenient for CI, MCP env blocks, or quick switches)
     env_map = [
