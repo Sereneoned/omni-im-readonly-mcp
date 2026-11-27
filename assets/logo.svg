@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#1E293B"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="36" y1="24" x2="92" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#22C55E"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- 4 Platform Nodes: WeChat (green), QQ (blue), Feishu (teal), DingTalk (indigo) -->
+  <circle cx="32" cy="34" r="10" fill="#22C55E" opacity="0.92"/>
+  <circle cx="96" cy="34" r="10" fill="#38BDF8" opacity="0.92"/>
+  <circle cx="32" cy="94" r="10" fill="#14B8A6" opacity="0.92"/>
+  <circle cx="96" cy="94" r="10" fill="#6366F1" opacity="0.92"/>
+  <path d="M40 40 L64 64 M88 40 L64 64 M40 88 L64 64 M88 88 L64 64" stroke="#94A3B8" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  <!-- Central Read-Only Eye / Shield -->
+  <path d="M64 34 L86 44 V65 C86 80 76 92 64 98 C52 92 42 80 42 65 V44 Z" fill="#0F172A" stroke="url(#shield)" stroke-width="4"/>
+  <ellipse cx="64" cy="64" rx="13" ry="8" stroke="#E2E8F0" stroke-width="3"/>
+  <circle cx="64" cy="64" r="3.5" fill="#38BDF8"/>
+</svg>

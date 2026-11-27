@@ -1,0 +1,19 @@
+# Core (WeChat 4.x SQLCipher 4 + zstd decompression)
+pycryptodome>=3.20.0
+zstandard>=0.22.0
+
+# Unified received document parsing (PDF / DOCX / XLSX / PPTX)
+PyMuPDF>=1.24.0
+pypdf>=4.0.0
+python-docx>=1.1.0
+openpyxl>=3.1.0
+python-pptx>=0.6.23
+
+# Unified image & audio decoding (WeChat V2/WXGF HEVC + general audio via PyAV)
+av>=12.0.0
+pillow>=10.0.0
+
+# Unified offline voice transcription (WeChat & QQ SILK v3 + Feishu/DingTalk audio -> SenseVoiceSmall)
+silk-python>=0.2.9
+sherpa-onnx>=1.10.0
+numpy>=1.26.0

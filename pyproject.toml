@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omni-im-readonly-mcp"
+version = "1.0.0"
+description = "Personal-first, strictly read-only 4-in-1 MCP Server unifying WeChat 4.x, QQ (NTQQ), Feishu, and DingTalk."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = [
+    "pycryptodome>=3.20.0",
+    "zstandard>=0.22.0",
+    "PyMuPDF>=1.24.0",
+    "pypdf>=4.0.0",
+    "python-docx>=1.1.0",
+    "openpyxl>=3.1.0",
+    "python-pptx>=0.6.23",
+    "av>=12.0.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+asr = [
+    "silk-python>=0.2.9",
+    "sherpa-onnx>=1.10.0",
+    "numpy>=1.26.0",
+]

@@ -1,0 +1,197 @@
+"""Personal configuration management and local IM environment auto-discovery."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import shutil
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "wechat": {
+        "enabled": True,
+        "account_dir": "",
+        "state_dir": "",
+    },
+    "qq": {
+        "enabled": True,
+        "onebot_url": "http://127.0.0.1:3000",
+        "onebot_token": "",
+        "uin": "",
+        "tencent_files_dir": "",
+        "archive_dir": "",
+    },
+    "feishu": {
+        "enabled": True,
+        "backend": "auto",  # auto | cli | openapi | local
+        "cli_path": "",
+        "cli_profile": "",
+        "domain": "https://open.feishu.cn",
+        "app_id": "",
+        "app_secret": "",
+        "user_access_token": "",
+        "token_file": "",
+        "local_download_dirs": [],
+    },
+    "dingtalk": {
+        "enabled": True,
+        "backend": "auto",  # auto | cli | openapi | local
+        "cli_path": "",
+        "cli_profile": "",
+        "client_id": "",
+        "client_secret": "",
+        "user_access_token": "",
+        "local_data_dir": "",
+        "local_download_dirs": [],
+    },
+}
+
+
+def default_state_dir() -> Path:
+    env_dir = os.environ.get("OMNI_IM_STATE_DIR", "").strip()
+    if env_dir:
+        return Path(env_dir).expanduser()
+    return Path.home() / ".omni-im-readonly-mcp"
+
+
+def default_config_path(state_dir: Path | None = None) -> Path:
+    env_cfg = os.environ.get("OMNI_IM_CONFIG", "").strip()
+    if env_cfg:
+        return Path(env_cfg).expanduser()
+    return (state_dir or default_state_dir()) / "config.json"
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    out = copy.deepcopy(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def load_config(state_dir: Path | None = None) -> dict[str, Any]:
+    """Load personal config merged with defaults and environment overrides."""
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg_path = default_config_path(state_dir)
+    if cfg_path.is_file():
+        try:
+            loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cfg = _deep_merge(cfg, loaded)
+        except Exception:
+            pass
+
+    # Environment variable overrides (convenient for CI, MCP env blocks, or quick switches)
+    env_map = [
+        (("wechat", "account_dir"), "OMNI_WECHAT_ACCOUNT_DIR"),
+        (("qq", "onebot_url"), "OMNI_QQ_ONEBOT_URL"),
+        (("qq", "onebot_token"), "OMNI_QQ_ONEBOT_TOKEN"),
+        (("qq", "uin"), "OMNI_QQ_UIN"),
+        (("qq", "tencent_files_dir"), "OMNI_QQ_TENCENT_DIR"),
+        (("qq", "archive_dir"), "OMNI_QQ_ARCHIVE_DIR"),
+        (("feishu", "backend"), "OMNI_FEISHU_BACKEND"),
+        (("feishu", "cli_path"), "OMNI_FEISHU_CLI"),
+        (("feishu", "cli_profile"), "OMNI_FEISHU_PROFILE"),
+        (("feishu", "domain"), "OMNI_FEISHU_DOMAIN"),
+        (("feishu", "app_id"), "OMNI_FEISHU_APP_ID"),
+        (("feishu", "app_secret"), "OMNI_FEISHU_APP_SECRET"),
+        (("feishu", "user_access_token"), "OMNI_FEISHU_USER_TOKEN"),
+        (("dingtalk", "backend"), "OMNI_DINGTALK_BACKEND"),
+        (("dingtalk", "cli_path"), "OMNI_DINGTALK_CLI"),
+        (("dingtalk", "cli_profile"), "OMNI_DINGTALK_PROFILE"),
+        (("dingtalk", "client_id"), "OMNI_DINGTALK_CLIENT_ID"),
+        (("dingtalk", "client_secret"), "OMNI_DINGTALK_CLIENT_SECRET"),
+        (("dingtalk", "user_access_token"), "OMNI_DINGTALK_USER_TOKEN"),
+        (("dingtalk", "local_data_dir"), "OMNI_DINGTALK_DATA_DIR"),
+    ]
+    for (section, key), env_name in env_map:
+        val = os.environ.get(env_name, "").strip()
+        if val:
+            cfg[section][key] = val
+
+    return cfg
+
+
+def save_config(cfg: dict[str, Any], state_dir: Path | None = None) -> Path:
+    cfg_path = default_config_path(state_dir)
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = cfg_path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, cfg_path)
+    try:
+        os.chmod(cfg_path, 0o600)
+    except OSError:
+        pass
+    return cfg_path
+
+
+def find_executable(configured: str, candidates: tuple[str, ...]) -> str:
+    if configured:
+        p = Path(configured).expanduser()
+        if p.is_file():
+            return str(p)
+        found = shutil.which(configured)
+        if found:
+            return found
+    for name in candidates:
+        found = shutil.which(name)
+        if found:
+            return found
+    return ""
+
+
+def discover_tencent_files_dir(configured: str = "") -> Path | None:
+    if configured:
+        p = Path(configured).expanduser()
+        if p.is_dir():
+            return p
+    home = Path.home()
+    candidates = [
+        home / "Documents" / "Tencent Files",
+        home / "OneDrive" / "Documents" / "Tencent Files",
+    ]
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return None
+
+
+def discover_dingtalk_data_dir(configured: str = "") -> Path | None:
+    if configured:
+        p = Path(configured).expanduser()
+        if p.is_dir():
+            return p
+    appdata = os.environ.get("APPDATA", "")
+    candidates: list[Path] = []
+    if appdata:
+        candidates.append(Path(appdata) / "DingTalk")
+    candidates.append(Path.home() / "AppData" / "Roaming" / "DingTalk")
+    candidates.append(Path.home() / "Library" / "Application Support" / "DingTalk")
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return None
+
+
+def discover_feishu_download_dirs(configured: list[str] | None = None) -> list[Path]:
+    roots: list[Path] = []
+    for raw in configured or []:
+        if raw:
+            p = Path(raw).expanduser()
+            if p.is_dir() and p not in roots:
+                roots.append(p)
+    home = Path.home()
+    for cand in (
+        home / "Documents" / "Feishu",
+        home / "Documents" / "Lark",
+        home / "Downloads" / "Feishu",
+        home / "Downloads" / "Lark",
+    ):
+        if cand.is_dir() and cand not in roots:
+            roots.append(cand)
+    return roots
