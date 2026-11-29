@@ -372,6 +372,37 @@ elif args[:2] == ["docs", "+fetch"]:
             self.assertIsNotNone(e_ts)
             self.assertGreater(e_ts, s_ts)
 
+    def test_wechat_hd_image_variant_priority(self) -> None:
+        import hashlib
+        from PIL import Image
+        sys.path.insert(0, str(SERVER_DIR / "adapters" / "wechat_core"))
+        import wechat_store as ws
+
+        def _png(w: int, h: int) -> bytes:
+            b = io.BytesIO()
+            Image.new("RGB", (w, h), (15, 90, 200)).save(b, format="PNG")
+            return b.getvalue()
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            acct = root / "wxid_test_1234"
+            cid = "wxid_peer"
+            img_dir = acct / "msg" / "attach" / hashlib.md5(cid.encode()).hexdigest() / "2026-11" / "Img"
+            img_dir.mkdir(parents=True)
+            (acct / "db_storage").mkdir(parents=True)
+            (img_dir / "pic_t.dat").write_bytes(_png(120, 90))
+            (img_dir / "pic.dat").write_bytes(_png(800, 600))
+            (img_dir / "pic_h.dat").write_bytes(_png(2400, 1800))
+
+            store = ws.WeChatReadonlyStore(data_dir=root / "state", account_dir=str(acct))
+            res = store.get_image(chat=cid, limit=3)
+            self.assertEqual(res["count"], 1)
+            item = res["images"][0]
+            self.assertTrue(item["ok"])
+            self.assertEqual(item["resolution_tier"], "original_hd")
+            self.assertEqual((item["width"], item["height"]), (2400, 1800))
+            self.assertEqual(item["available_tiers"], ["original_hd", "standard", "thumbnail"])
+
     def test_mcp_stdio_end_to_end_both_framings(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             env = dict(os.environ)

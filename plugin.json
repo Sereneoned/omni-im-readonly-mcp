@@ -2,7 +2,7 @@
   "name": "omni-im-readonly",
   "displayName": "Omni IM Readonly (3-in-1)",
   "description": "Personal-first, strictly read-only 3-in-1 Chinese IM & Docs MCP server unifying WeChat 4.x, QQ (NTQQ), and Feishu (飞书) — zero company admin required — with cross-platform search, PDF/Office/ZIP parsing, image decoding, offline SenseVoiceSmall voice transcription, and Feishu Cloud Docs/Wiki.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": {
     "name": "Sereneoned",
     "url": "https://github.com/Sereneoned"

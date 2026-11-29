@@ -25,7 +25,7 @@ Zero company IT administrator approval required. Evolved directly from [`wechat-
 
 | Platform | Primary Live Backend | Zero-Config Local Layer (Day 1) | Read Capabilities |
 |---|---|---|---|
-| **WeChat 4.x** | Built-in local read-only SQLCipher4 + media engine | Local DBs, received files, V2/WXGF images, SILK voice | Full chats, search, context, group members, received files, decoded images, offline ASR, favorites, official accounts, moments |
+| **WeChat 4.x** | Built-in local read-only SQLCipher4 + media engine | Local DBs, received files, V2/WXGF images, SILK voice | Full chats, search, context, group members, received files, full-resolution decoded images (auto-prefers `_h.dat` original HD > `.dat` standard > `_t.dat` thumbnail with zero downsampling; requires `av`/`ffmpeg` for WXGF), offline ASR, favorites, official accounts, moments |
 | **QQ (NTQQ)** | Local **NapCatQQ (OneBot 11 HTTP)** with strict 16-action `get_*` allowlist + offline JSON archive | Auto-scans `Documents/Tencent Files/<uin>/nt_qq/nt_data/{File,Pic,Ptt}` | Full live/archived chats, group members, group files, merged forwards, plus **zero-config local received files, images, and offline SILK `.amr` voice ASR** |
 | **Feishu (飞书)** | Official **`lark-cli` (`@larksuite/cli`)** RO allowlist OR direct **OpenAPI `user_access_token`** (100% personal — zero org admin!) | Local Feishu/Lark download & Markdown export folders | Personal & external chats/groups, cross-group message search, group members, **Cloud Docs / Wiki (clean Markdown), Drive search**, files, images, audio |
 

@@ -22,7 +22,7 @@ from core.models import PLATFORMS, wrap_untrusted  # noqa: E402
 from core.voice_engine import UnifiedVoiceTranscriber  # noqa: E402
 
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.0.1"
 
 
 def _tool_definitions() -> list[dict[str, Any]]:
