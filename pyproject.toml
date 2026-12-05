@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omni-im-readonly-mcp"
-version = "1.0.1"
-description = "Personal-first, strictly read-only 3-in-1 MCP Server unifying WeChat 4.x, QQ (NTQQ), and Feishu."
+version = "1.1.0"
+description = "Strictly read-only 4-in-1 MCP Server unifying WeChat 4.x, QQ (NTQQ), Feishu (飞书), and WeCom (企业微信)."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"

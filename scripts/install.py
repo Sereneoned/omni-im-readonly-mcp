@@ -118,10 +118,10 @@ def install(
     (target / "mcp_config.json").write_text(
         json.dumps(mcp_cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print("\nInstalled Omni IM Readonly (3-in-1: WeChat + QQ + Feishu) successfully!")
+    print("\nInstalled Omni IM Readonly (4-in-1: WeChat + QQ + Feishu + WeCom) successfully!")
     print("Next steps:")
-    print("  1. Check live status of all 3 platforms: python scripts/auth_helper.py status")
-    print("  2. Optional personal auth (Feishu / QQ): python scripts/auth_helper.py --help")
+    print("  1. Check live status of all 4 platforms: python scripts/auth_helper.py status")
+    print("  2. Optional auth setup (Feishu / WeCom / QQ): python scripts/auth_helper.py --help")
     print("  3. Reload Antigravity (or RefreshMcpServers) so omni-im-readonly_reader is active.")
 
 

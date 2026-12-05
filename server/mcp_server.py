@@ -1,4 +1,4 @@
-"""Zero-dependency JSON-RPC 2.0 stdio MCP server unifying WeChat 4.x, QQ (NTQQ), and Feishu (strictly read-only)."""
+"""Zero-dependency JSON-RPC 2.0 stdio MCP server unifying WeChat 4.x, QQ (NTQQ), Feishu, and WeCom (strictly read-only)."""
 
 from __future__ import annotations
 
@@ -16,13 +16,14 @@ from adapters.base import BaseIMAdapter  # noqa: E402
 from adapters.feishu_adapter import FeishuAdapter  # noqa: E402
 from adapters.qq_adapter import QQAdapter  # noqa: E402
 from adapters.wechat_adapter import WeChatAdapter  # noqa: E402
+from adapters.wecom_adapter import WeComAdapter  # noqa: E402
 from core.config import default_state_dir, load_config  # noqa: E402
 from core.file_reader import read_local_file, validate_allowed_path  # noqa: E402
 from core.models import PLATFORMS, wrap_untrusted  # noqa: E402
 from core.voice_engine import UnifiedVoiceTranscriber  # noqa: E402
 
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
-SERVER_VERSION = "1.0.1"
+SERVER_VERSION = "1.1.0"
 
 
 def _tool_definitions() -> list[dict[str, Any]]:
@@ -33,10 +34,10 @@ def _tool_definitions() -> list[dict[str, Any]]:
     return [
         {
             "name": "im_status",
-            "title": "Check All 3 IM Platforms Status",
+            "title": "Check All 4 IM Platforms Status",
             "description": (
-                "Inspect health, active personal backends, local media roots, offline SenseVoice ASR readiness, "
-                "and setup hints across WeChat 4.x, QQ (NTQQ), and Feishu."
+                "Inspect health, active backends, local media/WeDrive roots, offline SenseVoice ASR readiness, "
+                "and setup hints across WeChat 4.x, QQ (NTQQ), Feishu, and WeCom (企业微信)."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -52,7 +53,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "name": "im_list_sessions",
             "title": "List Unified IM Sessions",
             "description": (
-                "List recent DMs and group chats across WeChat, QQ, and Feishu merged into one timeline "
+                "List recent DMs and group chats across WeChat, QQ, Feishu, and WeCom (企业微信) merged into one timeline "
                 "(or filtered to a single platform)."
             ),
             "annotations": ro,
@@ -71,7 +72,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "im_resolve_chat",
             "title": "Resolve Contact or Group Across IMs",
-            "description": "Fuzzy-match a person, remark, nickname, or group name across WeChat, QQ, and Feishu.",
+            "description": "Fuzzy-match a person, remark, nickname, or group name across WeChat, QQ, Feishu, and WeCom (企业微信).",
             "annotations": ro,
             "inputSchema": {
                 "type": "object",
@@ -88,7 +89,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "name": "im_get_messages",
             "title": "Read Chat Messages",
             "description": (
-                "Read normalized messages from a specific chat on WeChat, QQ, or Feishu, "
+                "Read normalized messages from a specific chat on WeChat, QQ, Feishu, or WeCom (企业微信), "
                 "with period filters, pagination, media paths, and optional offline voice transcription."
             ),
             "annotations": ro,
@@ -114,7 +115,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "name": "im_search_messages",
             "title": "Cross-Platform Message Search",
             "description": (
-                "Search chat messages by keyword across ALL 3 platforms simultaneously (WeChat + QQ + Feishu) "
+                "Search chat messages by keyword across ALL 4 platforms simultaneously (WeChat + QQ + Feishu + WeCom) "
                 "or scoped to one platform/chat."
             ),
             "annotations": ro,
@@ -155,7 +156,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "im_get_group_members",
             "title": "List Group Chat Members",
-            "description": "List members and roles/owners for a group chat on WeChat, QQ, or Feishu.",
+            "description": "List members and roles/owners for a group chat on WeChat, QQ, Feishu, or WeCom (企业微信).",
             "annotations": ro,
             "inputSchema": {
                 "type": "object",
@@ -171,8 +172,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "name": "im_list_files",
             "title": "List Received Files Across All IMs",
             "description": (
-                "List and search local received files across WeChat, QQ (NTQQ File/FileRecv), and Feishu downloads, "
-                "sorted newest first."
+                "List and search local received files across WeChat, QQ (NTQQ File/FileRecv), Feishu downloads, "
+                "and WeCom (WXWork Cache/File & local WeDrive), sorted newest first."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -212,7 +213,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "title": "Resolve & Decode IM Images",
             "description": (
                 "Resolve or decode images (WeChat V2/WXGF .dat -> jpg/png, QQ local NTQQ Pic / OneBot, "
-                "Feishu caches) into local image paths inspectable via read_file."
+                "Feishu caches, WeCom WXWork Cache/Image) into local image paths inspectable via read_file."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -233,7 +234,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "title": "Offline Voice-to-Text Across All IMs",
             "description": (
                 "Transcribe voice messages offline via local SenseVoiceSmall ASR "
-                "(WeChat SILK v3, QQ NTQQ .amr/SILK v3, and Feishu audio files). Strictly read-only & cached."
+                "(WeChat SILK v3, QQ NTQQ .amr/SILK v3, Feishu audio, and WeCom WXWork Cache/Voice). Strictly read-only & cached."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -256,8 +257,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
             "name": "im_list_docs",
             "title": "List Personal Cloud Docs & Saved Notes",
             "description": (
-                "List or search personal and shared cloud documents & notes across Feishu Drive/Docs/Wiki "
-                "and WeChat Favorites (收藏)."
+                "List or search cloud documents & notes across Feishu Drive/Docs/Wiki, "
+                "WeCom WeDoc/WeDrive, and WeChat Favorites (收藏)."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -273,7 +274,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
         {
             "name": "im_read_doc",
             "title": "Read Personal Cloud Doc or Saved Note",
-            "description": "Read a Feishu Doc/Wiki URL or token (returned as clean Markdown) or a WeChat Favorite ID.",
+            "description": "Read a Feishu Doc/Wiki URL or token, a WeCom WeDoc ID/URL, or a WeChat Favorite ID.",
             "annotations": ro,
             "inputSchema": {
                 "type": "object",
@@ -294,7 +295,8 @@ def _tool_definitions() -> list[dict[str, Any]]:
                 "Access platform-specific read-only extras: "
                 "WeChat (`favorites`, `biz_messages`, `moments`, `stats`), "
                 "QQ (`local_accounts`, `group_files`, `forward_msg`), "
-                "Feishu (`wiki_spaces`, `auth_status`)."
+                "Feishu (`wiki_spaces`, `auth_status`), "
+                "WeCom (`local_accounts`, `contacts`, `wedrive_files`, `calendar`, `mail`, `auth_status`)."
             ),
             "annotations": ro,
             "inputSchema": {
@@ -315,7 +317,7 @@ def _tool_definitions() -> list[dict[str, Any]]:
 
 
 class OmniIMMCPServer:
-    """Unified strictly read-only MCP server orchestrating WeChat, QQ, and Feishu adapters."""
+    """Unified strictly read-only MCP server orchestrating WeChat, QQ, Feishu, and WeCom adapters."""
 
     def __init__(
         self,
@@ -335,6 +337,7 @@ class OmniIMMCPServer:
                 "wechat": WeChatAdapter(self.config.get("wechat", {}), self.state_dir, self.voice_engine),
                 "qq": QQAdapter(self.config.get("qq", {}), self.state_dir, self.voice_engine),
                 "feishu": FeishuAdapter(self.config.get("feishu", {}), self.state_dir, self.voice_engine),
+                "wecom": WeComAdapter(self.config.get("wecom", {}), self.state_dir, self.voice_engine),
             }
 
     def _target_adapters(self, platform: str = "all") -> list[BaseIMAdapter]:
@@ -616,7 +619,7 @@ def _write_stdio_message(stdout_buf: Any, payload: dict[str, Any], framing: str)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Omni IM Readonly MCP Server (WeChat + QQ + Feishu)")
+    parser = argparse.ArgumentParser(description="Omni IM Readonly MCP Server (WeChat + QQ + Feishu + WeCom)")
     parser.add_argument("--data-dir", default="", help="Persistent state/cache directory")
     args = parser.parse_args()
     data_dir = Path(args.data_dir) if args.data_dir.strip() else None

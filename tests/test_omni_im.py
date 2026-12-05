@@ -25,6 +25,7 @@ if str(SERVER_DIR) not in sys.path:
 from adapters.base import ReadOnlyViolationError  # noqa: E402
 from adapters.feishu_adapter import FeishuAdapter  # noqa: E402
 from adapters.qq_adapter import QQAdapter  # noqa: E402
+from adapters.wecom_adapter import WeComAdapter  # noqa: E402
 from core.file_reader import read_local_file  # noqa: E402
 from core.models import PLATFORMS, parse_period_or_range  # noqa: E402
 from core.voice_engine import UnifiedVoiceTranscriber  # noqa: E402
@@ -146,9 +147,100 @@ class _FeishuOpenAPIMockHandler(http.server.BaseHTTPRequestHandler):
         return
 
 
+class _WeComOpenAPIMockHandler(http.server.BaseHTTPRequestHandler):
+    def _send_json(self, obj: dict[str, Any], status: int = 200) -> None:
+        payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path.startswith("/cgi-bin/gettoken"):
+            self._send_json({"errcode": 0, "errmsg": "ok", "access_token": "wecom_tok_123", "expires_in": 7200})
+            return
+        if "access_token=wecom_tok_123" not in self.path:
+            self._send_json({"errcode": 40014, "errmsg": "invalid access_token"})
+            return
+        if self.path.startswith("/cgi-bin/department/simplelist"):
+            self._send_json({"errcode": 0, "errmsg": "ok", "department_id": [{"id": 1, "parentid": 0}]})
+        elif self.path.startswith("/cgi-bin/user/simplelist"):
+            self._send_json({"errcode": 0, "errmsg": "ok", "userlist": [{"userid": "u_alice", "name": "Alice"}]})
+        elif self.path.startswith("/cgi-bin/appchat/get"):
+            self._send_json({"errcode": 0, "errmsg": "ok", "chat_info": {"chatid": "app_1", "name": "AppGroup", "owner": "u_alice", "userlist": ["u_alice", "u_bob"]}})
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0"))
+        _ = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+        if "access_token=wecom_tok_123" not in self.path:
+            self._send_json({"errcode": 40014, "errmsg": "invalid access_token"})
+            return
+        if self.path.startswith("/cgi-bin/externalcontact/groupchat/list"):
+            self._send_json({"errcode": 0, "errmsg": "ok", "group_chat_list": [{"chat_id": "wr_cust_1", "status": 0}]})
+        elif self.path.startswith("/cgi-bin/externalcontact/groupchat/get"):
+            self._send_json({
+                "errcode": 0,
+                "errmsg": "ok",
+                "group_chat": {
+                    "chat_id": "wr_cust_1",
+                    "name": "VIP Customer Group",
+                    "owner": "u_alice",
+                    "member_list": [
+                        {"userid": "u_alice", "name": "Alice", "type": 1},
+                        {"userid": "wm_ext_1", "name": "ClientBob", "type": 2},
+                    ],
+                },
+            })
+        elif self.path.startswith("/cgi-bin/wedrive/file_list"):
+            self._send_json({
+                "errcode": 0,
+                "errmsg": "ok",
+                "file_list": {
+                    "item": [
+                        {
+                            "fileid": "doc_we_1",
+                            "file_name": "Q4 Launch Plan",
+                            "file_type": 3,
+                            "url": "https://doc.weixin.qq.com/doc/doc_we_1",
+                            "mtime": 1764001000,
+                        },
+                        {
+                            "fileid": "bin_we_2",
+                            "file_name": "DesignDeck.pdf",
+                            "file_type": 2,
+                            "mtime": 1764001100,
+                        },
+                    ]
+                },
+            })
+        elif self.path.startswith("/cgi-bin/wedoc/document/get"):
+            self._send_json({
+                "errcode": 0,
+                "errmsg": "ok",
+                "document": {
+                    "title": "Q4 Launch Plan",
+                    "body": {
+                        "children": [
+                            {"paragraph": {"elements": [{"text_run": {"content": "Milestone 1: WeCom 4-in-1 shipped."}}]}}
+                        ]
+                    },
+                },
+            })
+        else:
+            self.send_response(404)
+            self.end_headers()
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
 class TestOmniIMReadonly(unittest.TestCase):
     def test_mcp_schema_is_strictly_readonly(self) -> None:
-        self.assertEqual(PLATFORMS, ("wechat", "qq", "feishu"))
+        self.assertEqual(PLATFORMS, ("wechat", "qq", "feishu", "wecom"))
         tools = _tool_definitions()
         self.assertEqual(len(tools), 14)
         forbidden = ("send", "delete", "write", "create", "update", "reply", "remove", "post")
@@ -159,6 +251,9 @@ class TestOmniIMReadonly(unittest.TestCase):
             ann = t.get("annotations", {})
             self.assertTrue(ann.get("readOnlyHint"), f"Tool {name} missing readOnlyHint=True")
             self.assertFalse(ann.get("destructiveHint"), f"Tool {name} must have destructiveHint=False")
+            plat_prop = t.get("inputSchema", {}).get("properties", {}).get("platform", {})
+            if "enum" in plat_prop:
+                self.assertIn("wecom", plat_prop["enum"], f"Tool {name} platform enum missing wecom")
 
     def test_readonly_guardrails_reject_all_write_attempts(self) -> None:
         with tempfile.TemporaryDirectory() as td:
@@ -178,6 +273,24 @@ class TestOmniIMReadonly(unittest.TestCase):
                 fs.run_lark_cli("api", "POST", ["/open-apis/im/v1/messages"])
             with self.assertRaises(ReadOnlyViolationError):
                 fs.run_lark_cli("docs", "+create", ["--title", "nope"])
+
+            wc = WeComAdapter({"enabled": True, "access_token": "tok"}, state, voice)
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.run_wecom_cli(("message", "send"), ["--text", "nope"])
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.run_wecom_cli(("doc", "delete"), ["--docid", "d1"])
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.run_wecom_cli(("disk", "upload"), ["--file", "a.txt"])
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.run_wecom_cli(("mail", "send"), ["--to", "a@b.com"])
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.run_wecom_cli(("doc", "list"), ["delete"])
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.openapi_call("/cgi-bin/message/send", json_body={"touser": "@all"})
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.openapi_call("/cgi-bin/wedoc/create_doc", json_body={"doc_name": "nope"})
+            with self.assertRaises(ReadOnlyViolationError):
+                wc.openapi_call("/cgi-bin/wedrive/file_delete", json_body={"fileid": ["f1"]})
 
     def test_qq_onebot_local_files_and_archive(self) -> None:
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _OneBotMockHandler)
@@ -323,6 +436,188 @@ elif args[:2] == ["docs", "+fetch"]:
             httpd.shutdown()
             httpd.server_close()
 
+    def test_wecom_openapi_mock_cli_local_wxwork_and_msgaudit_archive(self) -> None:
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _WeComOpenAPIMockHandler)
+        port = httpd.server_address[1]
+        th = threading.Thread(target=httpd.serve_forever, daemon=True)
+        th.start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                state = root / "state"
+                voice = UnifiedVoiceTranscriber(state)
+
+                # Prepare fake local WXWork directory + WeDrive + extensionless PNG + MsgAudit JSONL
+                wxwork = root / "WXWork"
+                acct = wxwork / "1688850000000001"
+                (acct / "Cache" / "File").mkdir(parents=True)
+                (acct / "Cache" / "Image").mkdir(parents=True)
+                (acct / "Cache" / "Voice").mkdir(parents=True)
+                (acct / "WeDrive" / "Team").mkdir(parents=True)
+                (acct / "WeDrive" / ".Temp").mkdir(parents=True)
+
+                (acct / "Cache" / "File" / "weekly_report.txt").write_text("WeCom local report", encoding="utf-8")
+                (acct / "WeDrive" / "Team" / "roadmap.txt").write_text("WeDrive synced roadmap", encoding="utf-8")
+                (acct / "WeDrive" / ".Temp" / "hidden.txt").write_text("should be ignored", encoding="utf-8")
+                (acct / "Cache" / "Image" / "chart.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 160)
+                (acct / "Cache" / "Image" / "raw_png_blob").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 160)
+
+                arc_dir = root / "msgaudit"
+                arc_dir.mkdir()
+                msgaudit_rows = [
+                    {
+                        "msgid": "m1",
+                        "from": "u_alice",
+                        "sender_name": "Alice",
+                        "roomid": "wr_eng_1",
+                        "room_name": "Engineering Sync",
+                        "msgtime": 1764001000000,
+                        "msgtype": "text",
+                        "text": {"content": "Kickoff budget review"},
+                    },
+                    {
+                        "msgid": "m2",
+                        "from": "u_bob",
+                        "sender_name": "Bob",
+                        "roomid": "wr_eng_1",
+                        "room_name": "Engineering Sync",
+                        "msgtime": 1764001060000,
+                        "msgtype": "docmsg",
+                        "doc": {"title": "Q4 Launch Plan", "link_url": "https://doc.weixin.qq.com/doc/doc_we_1"},
+                    },
+                    {
+                        "msgid": "m3",
+                        "from": "u_alice",
+                        "sender_name": "Alice",
+                        "roomid": "wr_eng_1",
+                        "room_name": "Engineering Sync",
+                        "msgtime": 1764001120000,
+                        "msgtype": "mixed",
+                        "mixed": {"item": [{"type": "text", "content": json.dumps({"content": "All budget items approved"})}]},
+                    },
+                ]
+                (arc_dir / "audit.jsonl").write_text(
+                    "\n".join(json.dumps(r, ensure_ascii=False) for r in msgaudit_rows) + "\n",
+                    encoding="utf-8",
+                )
+
+                # 1. OpenAPI + Local WXWork + MsgAudit archive
+                wc_api = WeComAdapter(
+                    {
+                        "enabled": True,
+                        "backend": "openapi",
+                        "domain": f"http://127.0.0.1:{port}",
+                        "corpid": "ww_test",
+                        "corpsecret": "sec_test",
+                        "wedrive_space_ids": ["sp_main"],
+                        "wxwork_dir": str(wxwork),
+                        "archive_dir": str(arc_dir),
+                    },
+                    state,
+                    voice,
+                )
+                st = wc_api.status(refresh=True)
+                self.assertTrue(st["ready"])
+                self.assertTrue(st["openapi_ready"])
+                self.assertEqual(st["local_accounts"], ["1688850000000001"])
+                self.assertEqual(st["archive_chats_loaded"], 1)
+
+                sessions = wc_api.list_sessions(limit=20)
+                s_ids = {s["chat_id"] for s in sessions}
+                self.assertIn("wr_cust_1", s_ids)
+                self.assertIn("archive:wr_eng_1", s_ids)
+
+                members = wc_api.get_group_members("wr_cust_1")
+                self.assertEqual(members["member_count"], 2)
+                self.assertEqual(members["members"][0]["role"], "owner")
+
+                arc_msgs = wc_api.get_messages("Engineering Sync")
+                self.assertEqual(len(arc_msgs["messages"]), 3)
+                self.assertIn("All budget items approved", arc_msgs["messages"][0]["content"])
+
+                ctx = wc_api.get_context("archive:wr_eng_1", "m2", before=1, after=1)
+                self.assertEqual([m["message_id"] for m in ctx["messages"]], ["m1", "m2", "m3"])
+
+                arc_hits = wc_api.search_messages("budget")
+                self.assertEqual(len(arc_hits), 2)
+
+                arc_members = wc_api.get_group_members("archive:wr_eng_1")
+                self.assertEqual(arc_members["member_count"], 2)
+
+                docs = wc_api.list_docs()
+                self.assertEqual(len(docs), 1)
+                self.assertEqual(docs[0]["doc_id"], "doc_we_1")
+
+                doc_res = wc_api.read_doc("https://doc.weixin.qq.com/doc/doc_we_1")
+                self.assertTrue(doc_res["ok"])
+                self.assertEqual(doc_res["title"], "Q4 Launch Plan")
+                self.assertIn("WeCom 4-in-1 shipped", doc_res["text"])
+
+                contacts = wc_api.platform_extra("contacts", query="alice")
+                self.assertEqual(contacts["users"][0]["userid"], "u_alice")
+
+                wd_files = wc_api.platform_extra("wedrive_files")
+                self.assertEqual(len(wd_files["files"]), 2)
+
+                local_files = wc_api.list_files()
+                local_names = {f["name"] for f in local_files}
+                self.assertEqual(local_names, {"weekly_report.txt", "roadmap.txt"})  # .Temp/hidden.txt excluded
+
+                imgs = wc_api.get_images(limit=5)
+                self.assertEqual(len(imgs["images"]), 2)
+                mat_paths = [Path(im["path"]) for im in imgs["images"]]
+                self.assertTrue(any(p.suffix == ".png" and p.name.startswith("wxwork_img_") for p in mat_paths))
+
+                # 2. Mock official `@wecom/cli` (`wecom-cli`) backend
+                cli_path = _make_mock_cli(
+                    root,
+                    "mock_wecom_cli",
+                    """
+import json, sys
+args = sys.argv[1:]
+if args[:2] == ["auth", "show"]:
+    print("authorized")
+elif args[:4] == ["message", "aibot", "sessions", "list"]:
+    print(json.dumps({"sessions": [{"chat_id": "wc_cli_1", "name": "WeCom CLI Group", "is_group": True}]}))
+elif args[:3] == ["message", "history", "list"]:
+    print(json.dumps({"messages": [{"msgid": "mc1", "from": "u1", "msgtime": 1764002000000, "msgtype": "text", "text": {"content": "CLI WeCom budget ok"}}]}))
+elif args[:2] == ["message", "search"]:
+    print(json.dumps({"messages": [{"msgid": "mc1", "chat_id": "wc_cli_1", "from": "u1", "msgtime": 1764002000000, "msgtype": "text", "text": {"content": "CLI WeCom budget ok"}}]}))
+elif args[:2] == ["doc", "list"]:
+    print(json.dumps({"docs": [{"docid": "cli_doc_1", "title": "CLI WeDoc"}]}))
+elif args[:2] == ["doc", "read"]:
+    print(json.dumps({"title": "CLI WeDoc", "markdown": "# CLI WeDoc Body"}))
+elif args[:3] == ["contact", "users", "search"]:
+    print(json.dumps({"users": [{"userid": "u_cli", "name": "Alice CLI"}]}))
+elif args[:2] == ["disk", "list"]:
+    print(json.dumps({"files": [{"fileid": "f_cli", "name": "Proposal.docx"}]}))
+elif args[:3] == ["calendar", "schedules", "list"]:
+    print(json.dumps({"schedules": [{"summary": "Release Review"}]}))
+elif args[:2] == ["mail", "search"]:
+    print(json.dumps({"mails": [{"subject": "Budget Approval"}]}))
+""",
+                )
+                wc_cli = WeComAdapter(
+                    {"enabled": True, "backend": "cli", "cli_path": cli_path, "wxwork_dir": str(root / "empty_wxwork")},
+                    state,
+                    voice,
+                )
+                st_cli = wc_cli.status()
+                self.assertTrue(st_cli["ready"])
+                self.assertTrue(st_cli["cli_authorized"])
+                self.assertEqual(wc_cli.list_sessions()[0]["chat_id"], "wc_cli_1")
+                self.assertIn("CLI WeCom budget ok", wc_cli.get_messages("wc_cli_1")["messages"][0]["content"])
+                self.assertIn("CLI WeCom budget ok", wc_cli.search_messages("budget")[0]["content"])
+                self.assertEqual(wc_cli.list_docs()[0]["doc_id"], "cli_doc_1")
+                self.assertEqual(wc_cli.read_doc("cli_doc_1")["text"], "# CLI WeDoc Body")
+                self.assertEqual(wc_cli.platform_extra("contacts", query="alice")["result"]["users"][0]["userid"], "u_cli")
+                self.assertEqual(wc_cli.platform_extra("wedrive_files")["result"]["files"][0]["name"], "Proposal.docx")
+                self.assertEqual(wc_cli.platform_extra("calendar")["result"]["schedules"][0]["summary"], "Release Review")
+                self.assertEqual(wc_cli.platform_extra("mail", query="budget")["result"]["mails"][0]["subject"], "Budget Approval")
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
     def test_cross_platform_orchestration_path_guard_and_wav_decode(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
@@ -330,7 +625,7 @@ elif args[:2] == ["docs", "+fetch"]:
             outside_secret = root / "outside_secret.txt"
             outside_secret.write_text("TOP_SECRET_OUTSIDE", encoding="utf-8")
 
-            # Prepare QQ local zip file with nested text
+            # Prepare QQ local zip file + WeCom WeDrive text file
             tencent = root / "Tencent Files"
             qq_files = tencent / "99999" / "nt_qq" / "nt_data" / "File"
             qq_files.mkdir(parents=True)
@@ -338,18 +633,34 @@ elif args[:2] == ["docs", "+fetch"]:
             with zipfile.ZipFile(zpath, "w") as zf:
                 zf.writestr("hello.txt", "Hello from QQ ZIP archive!")
 
+            wxwork = root / "WXWork"
+            wecom_wd = wxwork / "1688850000000002" / "WeDrive" / "Specs"
+            wecom_wd.mkdir(parents=True)
+            (wecom_wd / "wecom_spec.txt").write_text("Hello from WeCom WeDrive!", encoding="utf-8")
+
             cfg = {
                 "wechat": {"enabled": False},
                 "qq": {"enabled": True, "onebot_url": "http://127.0.0.1:9", "tencent_files_dir": str(tencent)},
                 "feishu": {"enabled": False},
+                "wecom": {"enabled": True, "backend": "local", "wxwork_dir": str(wxwork)},
             }
             srv = OmniIMMCPServer(data_dir=state, config=cfg)
 
-            # Allowed file read succeeds
+            # Cross-platform im_list_files aggregates both QQ and WeCom files
+            flist_res = srv._call_tool("im_list_files", {"platform": "all"})
+            flist_body = json.loads(flist_res["content"][0]["text"])
+            found_names = {f["name"] for f in flist_body["data"]["files"]}
+            self.assertEqual(found_names, {"bundle.zip", "wecom_spec.txt"})
+
+            # Allowed file reads succeed on both QQ ZIP and WeCom WeDrive
             res = srv._call_tool("im_read_file", {"path_or_name": "bundle.zip", "zip_member": "hello.txt"})
             body = json.loads(res["content"][0]["text"])
             self.assertIn("UNTRUSTED_IM_DATA", body["_notice"])
             self.assertEqual(body["data"]["text"], "Hello from QQ ZIP archive!")
+
+            wres = srv._call_tool("im_read_file", {"path_or_name": "wecom_spec.txt", "platform": "wecom"})
+            wbody = json.loads(wres["content"][0]["text"])
+            self.assertEqual(wbody["data"]["text"], "Hello from WeCom WeDrive!")
 
             # Outside path traversal is strictly blocked
             with self.assertRaises(ValueError):

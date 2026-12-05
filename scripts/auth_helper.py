@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Personal-edition setup & strictly read-only OAuth helper for Omni IM Readonly MCP.
+"""Setup & strictly read-only auth helper for Omni IM Readonly MCP (4-in-1).
 
-100% personal accounts — zero company/enterprise organization admin required:
-  - status : Inspect live readiness of WeChat 4.x, QQ (NTQQ), and Feishu
+Supports all 4 platforms strictly read-only (zero send/write/delete permissions):
+  - status : Inspect live readiness of WeChat 4.x, QQ (NTQQ), Feishu, and WeCom (企业微信)
   - qq     : Configure optional local NapCatQQ OneBot 11 URL/token or offline archive directory
   - feishu : Interactive browser OAuth (read-only user scopes only) or lark-cli verification
+  - wecom  : Configure WeCom (企业微信) wecom-cli / read-only OpenAPI / local WXWork / MsgAudit archive
 """
 
 from __future__ import annotations
@@ -185,12 +186,53 @@ def cmd_feishu(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_wecom(args: argparse.Namespace) -> int:
+    cfg = load_config()
+    wc = cfg.setdefault("wecom", {})
+    if args.backend:
+        wc["backend"] = args.backend.strip()
+    if args.cli_path:
+        wc["cli_path"] = args.cli_path.strip()
+    if args.domain:
+        wc["domain"] = args.domain.strip().rstrip("/")
+    if args.corpid:
+        wc["corpid"] = args.corpid.strip()
+    if args.corpsecret:
+        wc["corpsecret"] = args.corpsecret.strip()
+    if args.access_token:
+        wc["access_token"] = args.access_token.strip()
+    if args.wedrive_space_id:
+        spaces = list(wc.get("wedrive_space_ids") or [])
+        for sid in args.wedrive_space_id:
+            s = sid.strip()
+            if s and s not in spaces:
+                spaces.append(s)
+        wc["wedrive_space_ids"] = spaces
+    if args.wxwork_dir:
+        wc["wxwork_dir"] = args.wxwork_dir.strip()
+    if args.account_id:
+        wc["account_id"] = args.account_id.strip()
+    if args.archive_dir:
+        wc["archive_dir"] = args.archive_dir.strip()
+    if args.download_dir:
+        dirs = list(wc.get("local_download_dirs") or [])
+        if args.download_dir not in dirs:
+            dirs.append(args.download_dir)
+        wc["local_download_dirs"] = dirs
+
+    path = save_config(cfg)
+    print(f"Saved WeCom (企业微信) read-only config to {path}")
+    srv = OmniIMMCPServer(config=cfg)
+    print(json.dumps(srv.adapters["wecom"].status(refresh=True), ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Personal setup & read-only OAuth helper for Omni IM Readonly MCP")
+    parser = argparse.ArgumentParser(description="Setup & strictly read-only auth helper for Omni IM Readonly MCP (4-in-1)")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    p_st = sub.add_parser("status", help="Inspect live status of WeChat, QQ, and Feishu")
-    p_st.add_argument("--platform", default="all", choices=["all", "wechat", "qq", "feishu"])
+    p_st = sub.add_parser("status", help="Inspect live status of WeChat, QQ, Feishu, and WeCom")
+    p_st.add_argument("--platform", default="all", choices=["all", "wechat", "qq", "feishu", "wecom"])
     p_st.add_argument("--refresh", action="store_true")
     p_st.set_defaults(func=cmd_status)
 
@@ -209,6 +251,20 @@ def main() -> int:
     p_fs.add_argument("--oauth", action="store_true", help="Run localhost OAuth callback flow (read-only scopes)")
     p_fs.add_argument("--port", type=int, default=3000)
     p_fs.set_defaults(func=cmd_feishu)
+
+    p_wc = sub.add_parser("wecom", help="Configure WeCom / 企业微信 (wecom-cli, read-only OpenAPI, local WXWork, MsgAudit archive)")
+    p_wc.add_argument("--backend", default="", choices=["", "auto", "cli", "openapi", "archive", "local"])
+    p_wc.add_argument("--cli-path", default="")
+    p_wc.add_argument("--domain", default="")
+    p_wc.add_argument("--corpid", default="")
+    p_wc.add_argument("--corpsecret", default="")
+    p_wc.add_argument("--access-token", default="")
+    p_wc.add_argument("--wedrive-space-id", action="append", default=[], help="WeDrive space_id to index (repeatable)")
+    p_wc.add_argument("--wxwork-dir", default="")
+    p_wc.add_argument("--account-id", default="")
+    p_wc.add_argument("--archive-dir", default="")
+    p_wc.add_argument("--download-dir", default="")
+    p_wc.set_defaults(func=cmd_wecom)
 
     args = parser.parse_args()
     return int(args.func(args))

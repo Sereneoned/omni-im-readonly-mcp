@@ -36,6 +36,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "token_file": "",
         "local_download_dirs": [],
     },
+    "wecom": {
+        "enabled": True,
+        "backend": "auto",  # auto | cli | openapi | archive | local
+        "cli_path": "",
+        "domain": "https://qyapi.weixin.qq.com",
+        "corpid": "",
+        "corpsecret": "",
+        "access_token": "",
+        "token_file": "",
+        "wedrive_space_ids": [],
+        "wxwork_dir": "",
+        "account_id": "",
+        "archive_dir": "",
+        "local_download_dirs": [],
+    },
 }
 
 
@@ -94,6 +109,15 @@ def load_config(state_dir: Path | None = None) -> dict[str, Any]:
         (("feishu", "app_id"), "OMNI_FEISHU_APP_ID"),
         (("feishu", "app_secret"), "OMNI_FEISHU_APP_SECRET"),
         (("feishu", "user_access_token"), "OMNI_FEISHU_USER_TOKEN"),
+        (("wecom", "backend"), "OMNI_WECOM_BACKEND"),
+        (("wecom", "cli_path"), "OMNI_WECOM_CLI"),
+        (("wecom", "domain"), "OMNI_WECOM_DOMAIN"),
+        (("wecom", "corpid"), "OMNI_WECOM_CORPID"),
+        (("wecom", "corpsecret"), "OMNI_WECOM_CORPSECRET"),
+        (("wecom", "access_token"), "OMNI_WECOM_ACCESS_TOKEN"),
+        (("wecom", "wxwork_dir"), "OMNI_WECOM_WXWORK_DIR"),
+        (("wecom", "account_id"), "OMNI_WECOM_ACCOUNT_ID"),
+        (("wecom", "archive_dir"), "OMNI_WECOM_ARCHIVE_DIR"),
     ]
     for (section, key), env_name in env_map:
         val = os.environ.get(env_name, "").strip()
@@ -197,3 +221,21 @@ def discover_feishu_download_dirs(configured: list[str] | None = None) -> list[P
         if cand.is_dir() and cand not in roots:
             roots.append(cand)
     return roots
+
+
+def discover_wxwork_root(configured: str = "") -> Path | None:
+    """Auto-discover local WeCom (企业微信 / WXWork) desktop data directory on Windows & macOS."""
+    if configured:
+        p = Path(configured).expanduser()
+        if p.is_dir():
+            return p
+    home = Path.home()
+    candidates = [
+        home / "Documents" / "WXWork",
+        home / "OneDrive" / "Documents" / "WXWork",
+        home / "Library" / "Containers" / "com.tencent.WeWorkMac" / "Data" / "Documents",
+    ]
+    for c in candidates:
+        if c.is_dir():
+            return c
+    return None
